@@ -3,7 +3,7 @@
 <title>Una sola línea</title>
 <style>
 html{background:#fff}
-body{margin:0;height:2600vh;background:#fff}
+body{margin:0;height:3800vh;background:#fff}
 #stage{position:fixed;inset:0}
 #s{display:block;width:100%;height:100%}
 mask polyline{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}
@@ -122,7 +122,7 @@ addPath("k3"); mark.t3a = T;
 $("g3").ds = TS * 2; addArt(DATA.t3, $("g3")); mark.t3b = T;
 addPath("k4"); mark.ada = T;
 $("ga").ds = .6; addArt(DATA.ad, $("ga"));
-{ const lead = segs[0], want = (T - lead.t) * .09, dl = want - lead.t;
+{ const lead = segs[0], want = (T - lead.t) * .05, dl = want - lead.t;
   lead.t = want; for (let i = 1; i < segs.length; i++) segs[i].at += dl; for (const k in mark) mark[k] += dl; T += dl; }
 const TT0 = T; const tsegs = [];
 { const keep = segs.length; addArt(DATA.t4, $("g4")); tsegs.push(...segs.splice(keep)); const base = tsegs[0].at; tsegs.forEach(o => o.at -= base); }
@@ -144,34 +144,54 @@ function reveal(list, D, st) {
 const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x, smooth = x => (x = clamp(x), x * x * (3 - 2 * x));
 const span = (q, a, b) => clamp((q - a) / (b - a)), lerp = (a, b, t) => a + (b - a) * t;
 // camera stations along the pen: it rests on each piece and travels while the line crosses between them
-const CAM = [[0, null, 0], [mark.g0, ST.girl, 0], [mark.g1, ST.girl, 0], [mark.t1a, ST.t1, 1], [mark.t1b, ST.t1, 1], [mark.t2a, ST.t2, 2], [mark.t2b, ST.t2, 2],
+const CAM = [[0, null, 0], [mark.g0 * .5, null, 0], [mark.g0, ST.girl, 0], [mark.g1, ST.girl, 0], [mark.t1a, ST.t1, 1], [mark.t1b, ST.t1, 1], [mark.t2a, ST.t2, 2], [mark.t2b, ST.t2, 2],
              [mark.t3a, ST.t3, 3], [mark.t3b, ST.t3, 3], [mark.ada + (T - mark.ada) * .05, ST.adult, 0], [T, ST.adult, 0]];
 const TW = [0, DATA.meta.t1.w * TS, DATA.meta.t2.w * TS, DATA.meta.t3.w * TS];
 let W = innerWidth, H = innerHeight;
 const scaleFor = kind => kind ? Math.min(W * .8 / TW[kind], H / 640) : Math.min(W / 1024, H / 1200);
 function cam(D) {               // [centre x, scale]
   for (let i = 1; i < CAM.length; i++) if (D <= CAM[i][0]) {
-    let [d0, x0, k0] = CAM[i - 1]; const [d1, x1, k1] = CAM[i], t = i === 1 ? clamp((D - d0) / Math.max(1, d1 - d0)) : smooth((D - d0) / Math.max(1, d1 - d0));
-    if (x0 === null) x0 = Math.min(ST.girl, LX + W / 2 / scaleFor(0) - 40);   // start with the lead-in's tip at the left edge
+    let [d0, x0, k0] = CAM[i - 1]; let [d1, x1, k1] = CAM[i], t = smooth((D - d0) / Math.max(1, d1 - d0));
+    const sx = Math.min(ST.girl, LX + W / 2 / scaleFor(0) - 40);   // start with the lead-in's tip at the left edge
+    if (x0 === null) x0 = sx; if (x1 === null) return [sx, scaleFor(0)];
     return [lerp(x0, x1, t), Math.exp(lerp(Math.log(scaleFor(k0)), Math.log(scaleFor(k1)), t))];
   }
   return [ST.adult, scaleFor(0)];
 }
 // timeline, as shares of the whole scroll
-const Q = {draw: [.012, .74], fade: [.755, .80], zoom: [.81, .87], write: [.88, .95], gift: [.955, .975]};
+// timeline in scroll heights (vh): the pen moves at a steady pace, with pauses after each finished piece
+const PEN = 1800 / T;          // vh per unit of line
+const TL = [], seg = (kind, vh, a, b) => TL.push({kind, vh, a, b});
+seg("draw", (mark.g1) * PEN, 0, mark.g1);               seg("hold", 130);
+seg("draw", (mark.t1b - mark.g1) * PEN, mark.g1, mark.t1b); seg("hold", 110);
+seg("draw", (mark.t2b - mark.t1b) * PEN, mark.t1b, mark.t2b); seg("hold", 110);
+seg("draw", (mark.t3b - mark.t2b) * PEN, mark.t2b, mark.t3b); seg("hold", 110);
+seg("draw", (T - mark.t3b) * PEN, mark.t3b, T);           seg("hold", 150);
+seg("fade", 120); seg("hold", 30); seg("zoom", 160); seg("hold", 40); seg("write", 190); seg("hold", 30); seg("gift", 60); seg("hold", 180);
+const TOTAL = TL.reduce((n, p) => n + p.vh, 0);
+document.body.style.height = TOTAL + 100 + "vh";
+function at(q) {               // where the story is for a scroll share q
+  let v = q * TOTAL; const r = {D: 0, fade: 0, zoom: 0, write: 0, gift: 0};
+  for (const p of TL) {
+    const t = clamp(v / p.vh);
+    if (p.kind === "draw") r.D = p.a + (p.b - p.a) * t; else if (p.kind !== "hold") r[p.kind] = t;
+    v -= p.vh; if (v < 0) break;
+  }
+  return r;
+}
 const drawn = $("drawn"), nose = $("nose"), sd = {k: 0, p: null}, sw = {k: 0, p: null};
 
 function render(q) {
-  const D = T * span(q, ...Q.draw);
+  const A = at(q), D = A.D;
   reveal(segs, D, sd);
-  const z = smooth(span(q, ...Q.zoom)), [x0, s0] = cam(D), s1 = Math.min(W / 300, H / 340);
+  const z = smooth(A.zoom), [x0, s0] = cam(D), s1 = Math.min(W / 300, H / 340);
   const sc = Math.exp(lerp(Math.log(s0), Math.log(s1), z)), k = (sc - s0) / Math.max(1e-9, s1 - s0) || 0;
   const cx = lerp(x0, NC.x, z ? k : 0), cy = lerp(750, FY, z ? k : 0), w = W / sc, h = H / sc;
   svg.setAttribute("viewBox", `${(cx - w / 2).toFixed(2)} ${(cy - h / 2).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)}`);
-  drawn.style.opacity = (1 - smooth(span(q, ...Q.fade))).toFixed(3);
+  drawn.style.opacity = (1 - smooth(A.fade)).toFixed(3);
   nose.style.opacity = D >= T ? 1 : 0;
-  reveal(tsegs, TT * span(q, ...Q.write), sw);
-  const g = smooth(span(q, ...Q.gift)); gift.style.opacity = g.toFixed(3);
+  reveal(tsegs, TT * A.write, sw);
+  const g = smooth(A.gift); gift.style.opacity = g.toFixed(3);
   hint.classList.toggle("gone", q > .004);
   const on = g > .6; open.classList.toggle("on", on); open.tabIndex = on ? 0 : -1;
   if (g > 0) { const r = gift.getBoundingClientRect(), pad = 10;
